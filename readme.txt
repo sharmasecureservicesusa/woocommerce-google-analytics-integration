@@ -1,9 +1,9 @@
-=== WooCommerce Google Analytics Integration ===
-Contributors: woocommerce, automattic, claudiosanches, bor0, royho, laurendavissmith001, c-shultz
+=== Google Analytics for WooCommerce ===
+Contributors: woocommerce, automattic, claudiosanches, bor0, royho, laurendavissmith001, cshultz88, mmjones, tomalec, neosinner
 Tags: woocommerce, google analytics
-Requires at least: 3.9
-Tested up to: 5.6
-Stable tag: 1.5.1
+Requires at least: 7.1
+Tested up to: 7.2
+Stable tag: 2.5.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -11,9 +11,9 @@ Provides integration between Google Analytics and WooCommerce.
 
 == Description ==
 
-This plugin provides the integration between Google Analytics and the WooCommerce plugin. You can link a referral to a purchase and add transaction information to your Google Analytics data. It also supports Global Site Tag, Universal Analytics, eCommerce, and enhanced eCommerce event tracking.
+This plugin provides the integration between Google Analytics and the WooCommerce plugin. You can link a referral to a purchase and add transaction information to your Google Analytics data. It supports Global Site Tag (GA4) and eCommerce event tracking.
 
-Starting from WooCommerce 2.1, this integration is no packaged with WooCommerce and is only available by using this plugin.
+Please visit the [documentation page for additional information](https://woocommerce.com/document/google-analytics-integration/).
 
 Contributions are welcome via the [GitHub repository](https://github.com/woocommerce/woocommerce-google-analytics-integration).
 
@@ -42,56 +42,34 @@ Also please make sure to enter your Google Analytics ID under WooCommerce → Se
 
 Duplicate Google Analytics code causes a conflict in tracking. Remove any other Google Analytics plugins or code from your site to avoid duplication and conflicts in tracking.
 
-= My settings are not saving! =
-
-Do you have SUHOSIN installed/active on your server? If so, the default index length is 64 and some settings on this plugin requires longer lengths. Try setting your SUHOSIN configuration's "max_array_index_length" to "100" and test again.
-
-= My national data privacy laws require that I offer an opt-out for users, how can I do this? =
-
-Include the following html code snippet within the page where you want to have the opt-out, e.g. the your Imprint our Data Privacy page:
-
-https://gist.github.com/claudiosanches/b12d15b245be21c92ebc
-
-Exact wording depends on the national data privacy laws and should be adjusted.
-
 == Screenshots ==
 
 1. Google Analytics Integration Settings.
 
 == Changelog ==
 
-= 1.5.1 - 2021-02-03 =
-* Tweak - WC 5.0 compatibility.
+= 2.5.1 - 2026-12-09 =
+* Dev - Keep Plugin Check and the dev site working with WP-CLI 3.
+* Dev - Update dev dependencies to patch security advisories in cross-spawn, websocket-driver, ws and http-proxy-middleware.
+* Fix - Track rapid repeated add-to-cart actions in block product grids without duplicate events.
+* Fix - Track the correct product variation when removing items from the classic cart or mini-cart.
+* Tweak - WordPress 7.2 compatibility.
+* Update - Require WordPress 7.1+.
 
-= 1.5.0 - 2020-12-17 =
-* Add - Option to use Global Site Tag and the gtag.js library (for Universal Analytics or Google Analytics 4).
-* Add - Several new values added to the Tracker data.
-* Add - Developer ID for gtag.js and analytics.js.
-* Tweak - Bump minimum-supported WooCommerce version to 3.2.
-* Tweak - Remove deprecated jQuery .click().
-* Fix - Settings link in plugins table row points directly to plugin settings.
-* Fix - Issue with multiple consecutive "Remove from Cart" events sent from the mini cart.
+= 2.5.0 - 2026-12-02 =
+* Add - Send the `view_cart` event when the cart page is viewed, with a setting to turn it off.
+* Fix - Block checkout events no longer count Product Bundles, Composite Products or Mix and Match items twice in the event value.
+* Fix - Keep coupon and discounted cart values up to date in classic checkout shipping and payment events.
+* Fix - Report `add_to_cart` from block product grid buttons only once the store accepts the add, so refused adds are no longer counted.
+* Fix - Report decimal quantities (for example 0.5 kg) correctly in add to cart and remove from cart events.
+* Fix - Send the unit price, not the line total, as the item price in cart and checkout events, and send the coupon on classic checkout events.
 
-= 1.4.25 - 2020-11-25 =
-* Tweak - WC 4.7 compatibility.
-* Tweak - WordPress 5.6 compatibility.
+= 2.4.5 - 2026-11-24 =
+* Fix - Keep cart events right after coupons and removals.
+* Fix - Send `add_to_cart` once, not twice, for a click on the "Add to cart" button of a block product grid.
+* Fix - Send add_shipping_info on classic checkouts with one shipping method.
+* Fix - Send the right product, price and quantity for repeated adds and page-read prices.
+* Fix - Trim spaces around the tracking ID.
+* Update - Bump the minimum required WooCommerce version to 11.2 and the compatibility version to 11.3.
 
-= 1.4.24 - 2020-10-12 =
-* Tweak - WC 4.5 compatibility.
-
-= 1.4.23 - 2020-08-19 =
-* Fix   - Prevent transaction from being tracked a second time when page is reloaded locally or from cache.
-* Tweak - WordPress 5.5 compatibility.
-
-= 1.4.22 - 2020-06-05 =
-* Tweak - WC 4.2 compatibility.
-
-= 1.4.21 - 2020-05-04 =
-* Tweak - WC 4.1 compatibility.
-
-= 1.4.20 - 2020-03-29 =
-* Fix - Change wc_goole_analytics_send_pageview fiter name to wc_google_analytics_send_pageview.
-
-== Upgrade Notice ==
-= 1.4.0 =
-Adds support for enhanced eCommerce (tracking full store process from view to order)
+[See changelog for all versions](https://raw.githubusercontent.com/woocommerce/woocommerce-google-analytics-integration/trunk/changelog.txt).

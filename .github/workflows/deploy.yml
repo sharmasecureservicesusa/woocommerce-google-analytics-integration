@@ -1,0 +1,184 @@
+name: Deploy Product
+
+# **What it does**: Builds and publishes a release to WordPress.org and GitHub.
+# This plugin is hosted on WordPress.org, so the action skips its WooCommerce.com
+# step; that channel is served from the WordPress.org release, not from this run.
+# **How to use it**: Run it from the `release/x.y.z` or `hotfix/x.y.z` branch that matches
+# the `version` input. Dry runs need no approval and never see the WP.org publishing
+# password. Production runs wait for approval on the `production` environment and refuse
+# to start if the branch moved since the approved commit. The action is then given that
+# commit, so what it builds cannot drift from what was approved.
+#
+# The `woocommerce/woo-product-deploy` action is pinned to a commit SHA. Dependabot does
+# not track `repository:` refs in `actions/checkout`, so bump `WOO_PRODUCT_DEPLOY_SHA`
+# through a reviewed PR after checking the upstream diff.
+
+run-name: Deploy ${{ inputs.version }} from ${{ github.ref_name }}${{ inputs.simulate && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to deploy (e.g., 2.1.21)'
+        required: true
+        type: string
+      deploy_wporg:
+        description: 'Deploy to WordPress.org'
+        required: false
+        default: true
+        type: boolean
+      deploy_github:
+        description: 'Deploy to GitHub'
+        required: false
+        default: true
+        type: boolean
+      simulate:
+        description: 'Dry run mode'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # woocommerce/woo-product-deploy trunk @ 2026-11-26
+  WOO_PRODUCT_DEPLOY_SHA: 742e2f7e92b387608510ccdb3f0ba0d9a7f41e46
+
+jobs:
+  validate:
+    name: Validate release ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ref_name: ${{ steps.check.outputs.ref_name }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: Check that the ref matches the version
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          SIMULATE: ${{ inputs.simulate }}
+        run: |
+          # Stricter than validate-inputs.sh in woo-product-deploy, which allows leading
+          # zeros. Anything accepted here is therefore also accepted inside the action.
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9]+)?$ ]]; then
+            echo "::error::Invalid version format '$VERSION'. Expected X.Y.Z or X.Y.Z-suffix, with no leading zeros and no dots in the suffix."
+            exit 1
+          fi
+          if [[ "$REF" != "refs/heads/release/${VERSION}" && "$REF" != "refs/heads/hotfix/${VERSION}" ]]; then
+            echo "::error::Refusing to deploy '${REF}'. Run this workflow from 'release/${VERSION}' or 'hotfix/${VERSION}'."
+            exit 1
+          fi
+          echo "ref_name=${REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release ${VERSION}"
+            echo "- Ref: \`${REF}\`"
+            echo "- Commit: \`${SHA}\`"
+            echo "- Dry run: \`${SIMULATE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dry-run:
+    name: Dry run
+    if: inputs.simulate
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The action lives in a private repository, so a PAT is needed to check it out.
+      - name: Checkout woo-product-deploy action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: woocommerce/woo-product-deploy
+          ref: ${{ env.WOO_PRODUCT_DEPLOY_SHA }}
+          path: ./.github/actions/woo-product-deploy
+          token: ${{ secrets.ORG_DEPLOY_SECRET }}
+          persist-credentials: false
+
+      # Dry runs do not publish, so they never receive the WP.org SVN password.
+      # Partner credentials are kept so QIT tests still run against the built zip.
+      # wporg_release is forced on so the action installs Subversion, which the
+      # simulated WordPress.org release still needs. Simulate mode never commits.
+      - name: Simulate deploy
+        uses: ./.github/actions/woo-product-deploy
+        with:
+          repo_url: https://github.com/woocommerce/woocommerce-google-analytics-integration
+          branch: ${{ needs.validate.outputs.ref_name }}
+          commit: ${{ needs.validate.outputs.sha }}
+          version: ${{ inputs.version }}
+          node_version: '26'
+          npm_version: '11'
+          simulate: true
+          wporg_release: true
+          # Hosted on WordPress.org, so the action's WooCommerce.com step never runs.
+          wccom_release: false
+          github_release: ${{ inputs.deploy_github }}
+          deploy_pat: ${{ secrets.ORG_DEPLOY_SECRET }}
+          wporg_username: ''
+          wporg_password: ''
+          partner_user: ${{ secrets.ORG_PARTNER_USER }}
+          partner_secret: ${{ secrets.ORG_PARTNER_DEPLOY_SECRET }}
+
+  deploy:
+    name: Deploy
+    if: ${{ ! inputs.simulate }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      # The approval can happen long after the run was queued. Refuse to start if the
+      # ref no longer points at the commit the reviewer saw in the summary.
+      - name: Check that the approved commit is still the head of the ref
+        env:
+          REF: ${{ github.ref }}
+          EXPECTED_SHA: ${{ needs.validate.outputs.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          CURRENT_SHA=$(git ls-remote "$REPO_URL" "$REF" | cut -f1)
+          if [[ -z "$CURRENT_SHA" ]]; then
+            echo "::error::Could not resolve '${REF}' on ${REPO_URL}."
+            exit 1
+          fi
+          if [[ "$CURRENT_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::'${REF}' moved from ${EXPECTED_SHA} to ${CURRENT_SHA} since this run was approved. Start a new run."
+            exit 1
+          fi
+          echo "Deploying ${REF} at ${CURRENT_SHA}."
+
+      - name: Checkout woo-product-deploy action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: woocommerce/woo-product-deploy
+          ref: ${{ env.WOO_PRODUCT_DEPLOY_SHA }}
+          path: ./.github/actions/woo-product-deploy
+          token: ${{ secrets.ORG_DEPLOY_SECRET }}
+          persist-credentials: false
+
+      - name: Deploy Product
+        uses: ./.github/actions/woo-product-deploy
+        with:
+          repo_url: https://github.com/woocommerce/woocommerce-google-analytics-integration
+          branch: ${{ needs.validate.outputs.ref_name }}
+          commit: ${{ needs.validate.outputs.sha }}
+          version: ${{ inputs.version }}
+          node_version: '26'
+          npm_version: '11'
+          simulate: false
+          wporg_release: ${{ inputs.deploy_wporg }}
+          # Hosted on WordPress.org, so the action's WooCommerce.com step never runs.
+          wccom_release: false
+          github_release: ${{ inputs.deploy_github }}
+          deploy_pat: ${{ secrets.ORG_DEPLOY_SECRET }}
+          wporg_username: ${{ inputs.deploy_wporg && secrets.WPORG_SVN_USERNAME || '' }}
+          wporg_password: ${{ inputs.deploy_wporg && secrets.WPORG_SVN_PASSWORD || '' }}
+          partner_user: ${{ secrets.ORG_PARTNER_USER }}
+          partner_secret: ${{ secrets.ORG_PARTNER_DEPLOY_SECRET }}

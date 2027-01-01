@@ -1,0 +1,25 @@
+name: PHP Coding Standards
+
+on:
+  workflow_call:
+
+jobs:
+  phpcs:
+    name: PHP coding standards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare PHP
+        uses: woocommerce/grow/prepare-php@a05e9bb37cd2886038801a164956240705b1942d # actions-v4.0.0
+        with:
+          php-version: 7.4
+          tools: cs2pr
+
+      - name: Log PHPCS debug information
+        run: vendor/bin/phpcs -i
+
+      - name: Run PHPCS on all files
+        run: vendor/bin/phpcs ./* -q --report=checkstyle | cs2pr

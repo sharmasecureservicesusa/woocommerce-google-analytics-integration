@@ -1,0 +1,22 @@
+{
+	"phpVersion": "8.5",
+	"port": 8889,
+	"testsEnvironment": false,
+	"config": {
+		"WP_DEBUG_LOG": true
+	},
+	"plugins": [
+		"https://github.com/WP-API/Basic-Auth/archive/9e9d5267c7805c024f141d115b224cdee5a10008.zip",
+		"./tests/e2e/test-data",
+		"./tests/e2e/test-snippets",
+		"."
+	],
+	"mappings": {
+		"wp-cli.yml": "./tests/e2e/config/wp-cli.yml",
+		"wp-content/mu-plugins/wp-cli-3-compat.php": "./tests/e2e/config/wp-cli-3-compat.php"
+	},
+	"lifecycleScripts": {
+		"afterStart": "WP_ENV_CONFIG_FILE=.wp-env.test.json ./tests/e2e/bin/test-env-setup.sh",
+		"afterClean": "WP_ENV_CONFIG_FILE=.wp-env.test.json ./tests/e2e/bin/test-env-setup.sh"
+	}
+}

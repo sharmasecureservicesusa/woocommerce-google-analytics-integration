@@ -15,12 +15,14 @@ sftp-config.json
 screenshots/
 /assets/**/*.min.js
 /assets/**/*.css
+build
 
 # Ignore all log files except for .htaccess
 /logs/*
 !/logs/.htaccess
 
-tests/e2e/config/local-*
+tests/e2e/test-results
+.phpunit.result.cache
 .eslintcache
 
 /vendor/
@@ -28,3 +30,10 @@ tests/e2e/config/local-*
 dist
 
 woocommerce-google-analytics-integration.zip
+.claude/settings.local.json
+
+# Local git hook settings
+.env
+
+# Local PHPStan config, overrides phpstan.neon.dist
+/phpstan.neon
